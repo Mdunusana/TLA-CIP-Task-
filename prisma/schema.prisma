@@ -1,0 +1,239 @@
+// TLA CIP — creator data layer slice.
+//
+// Design rules this schema enforces:
+//   * Provenance: every observed value lives on a ProfileSnapshot that records
+//     `source` and `observedAt`. Nothing about a creator is stored without both.
+//   * Unknown is NULL, never 0. Every metric column is nullable. A creator with
+//     0 followers and a creator whose follower count we have not observed are
+//     different facts and must stay different.
+//   * Retention: every snapshot has `retainUntil`. `npm run retention` deletes
+//     expired snapshots.
+//   * Deletion: a DeletionRequest removes the creator and everything hanging off
+//     it (cascade), then leaves a SuppressedHandle (a hash, not the handle) so
+//     later CSV imports can never quietly re-add that person.
+//   * Tenancy: public profile data (Creator / PlatformAccount / ProfileSnapshot)
+//     has no organisation column and is shared. Private data (Shortlist,
+//     ShortlistEntry) always carries `organisationId` and is only read through
+//     src/tenant/scoped.ts.
+//
+// SQLite is used so the slice runs with zero setup. Statuses are strings
+// validated in TypeScript (src/domain.ts) so the schema ports to Postgres
+// unchanged; on Postgres they would become native enums.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Public, shared profile data
+// ---------------------------------------------------------------------------
+
+/// A person. One creator can have several platform accounts.
+model Creator {
+  id          String   @id @default(cuid())
+  /// "ZA" | "KE". Comes from the controlled CSV import (TLA's own judgement),
+  /// not inferred from the API.
+  market      String
+  /// Where we first learned of this creator, e.g. "csv_import:roster-2026-11.csv".
+  firstSource String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  accounts         PlatformAccount[]
+  topics           CreatorTopic[]
+  shortlistEntries ShortlistEntry[]
+
+  @@index([market])
+}
+
+/// One account on one platform. Unique per (platform, handle), which is what
+/// makes ingestion re-runs safe.
+model PlatformAccount {
+  id        String  @id @default(cuid())
+  creatorId String
+  creator   Creator @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  /// "instagram" | "youtube"
+  platform  String
+  /// Normalised: lower-case, no leading "@".
+  handle    String
+  /// Last known availability: "active" | "not_found" | "personal_account" | "pending"
+  status    String  @default("pending")
+
+  /// Denormalised copy of the latest *successful* snapshot so Discover can
+  /// filter and sort on an indexed column. Written in the same transaction as
+  /// the snapshot. NULL = never observed.
+  currentFollowers  Int?
+  currentObservedAt DateTime?
+  currentSource     String?
+  /// The snapshot the values above were copied from.
+  currentSnapshotId String?   @unique
+
+  lastAttemptAt DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  snapshots ProfileSnapshot[]
+
+  @@unique([platform, handle])
+  @@index([platform, status, currentFollowers])
+}
+
+/// What we saw, when, and from where. Append-only per day: one row per
+/// (account, source, observedOn). A same-day re-run updates that row instead
+/// of adding a duplicate.
+model ProfileSnapshot {
+  id         String          @id @default(cuid())
+  accountId  String
+  account    PlatformAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  /// "ig_business_discovery" | "youtube_data_api" | "csv_import" | "consented"
+  source     String
+  /// "ok" | "not_found" | "personal_account"
+  status     String
+  /// Exact time of the API response.
+  observedAt DateTime
+  /// UTC calendar date (YYYY-MM-DD). Part of the idempotency key.
+  observedOn String
+
+  // Every metric is nullable. NULL means "not returned / not observed".
+  followersCount   Int?
+  followsCount     Int?
+  mediaCount       Int?
+  name             String?
+  biography        String?
+  website          String?
+  profilePictureUrl String?
+
+  /// After this time the row is deleted by the retention job.
+  retainUntil    DateTime
+  ingestionRunId String?
+  createdAt      DateTime @default(now())
+
+  @@unique([accountId, source, observedOn])
+  @@index([retainUntil])
+}
+
+/// Topic tags. Only TLA-assigned (CSV) or creator-consented for now; never
+/// invented. `source` says which.
+model CreatorTopic {
+  creatorId String
+  creator   Creator  @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  /// Lower-case slug, e.g. "food", "beauty", "football".
+  topic     String
+  /// "csv_import" | "consented"
+  source    String
+  createdAt DateTime @default(now())
+
+  @@id([creatorId, topic])
+  @@index([topic])
+}
+
+// ---------------------------------------------------------------------------
+// Ingestion bookkeeping
+// ---------------------------------------------------------------------------
+
+model IngestionRun {
+  id          String    @id @default(cuid())
+  startedAt   DateTime  @default(now())
+  finishedAt  DateTime?
+  source      String
+  inputFile   String?
+  limit       Int
+  attempted   Int       @default(0)
+  saved       Int       @default(0)
+  unavailable Int       @default(0)
+  failed      Int       @default(0)
+  skipped     Int       @default(0)
+  /// "completed" | "token_error" | "rate_limited" | "usage_high" | ...
+  stopReason  String?
+  stopDetail  String?
+
+  items IngestionRunItem[]
+}
+
+/// One line per handle per run, so a stopped run can be explained afterwards.
+/// Contains the handle, so the deletion path clears these too.
+model IngestionRunItem {
+  id       String       @id @default(cuid())
+  runId    String
+  run      IngestionRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  platform String
+  handle   String
+  /// "saved" | "not_found" | "personal_account" | "failed_transient" | "suppressed" | "not_attempted"
+  outcome  String
+  attempts Int          @default(0)
+  detail   String?
+
+  @@index([platform, handle])
+}
+
+// ---------------------------------------------------------------------------
+// Deletion path
+// ---------------------------------------------------------------------------
+
+model DeletionRequest {
+  id          String    @id @default(cuid())
+  platform    String
+  /// Stored as a hash once completed; the plain handle is wiped.
+  handleHash  String
+  receivedAt  DateTime  @default(now())
+  completedAt DateTime?
+  /// How many rows were removed, for the audit trail. No personal data.
+  summary     String?
+}
+
+/// Handles that must never be re-ingested. SHA-256 of "platform:handle".
+model SuppressedHandle {
+  id         String   @id @default(cuid())
+  platform   String
+  handleHash String
+  createdAt  DateTime @default(now())
+
+  @@unique([platform, handleHash])
+}
+
+// ---------------------------------------------------------------------------
+// Private, per-organisation data
+// ---------------------------------------------------------------------------
+
+model Organisation {
+  id         String      @id @default(cuid())
+  name       String
+  shortlists Shortlist[]
+  entries    ShortlistEntry[]
+}
+
+model Shortlist {
+  id             String       @id @default(cuid())
+  organisationId String
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  name           String
+  createdAt      DateTime     @default(now())
+  entries        ShortlistEntry[]
+
+  @@index([organisationId])
+}
+
+/// Carries organisationId itself (not only via Shortlist) so every read can
+/// filter on it directly and a wrong join can't widen the result.
+model ShortlistEntry {
+  id             String       @id @default(cuid())
+  organisationId String
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  shortlistId    String
+  shortlist      Shortlist    @relation(fields: [shortlistId], references: [id], onDelete: Cascade)
+  creatorId      String
+  creator        Creator      @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  /// Private to organisationId.
+  note           String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([shortlistId, creatorId])
+  @@index([organisationId, creatorId])
+}

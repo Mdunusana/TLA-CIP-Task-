@@ -1,0 +1,30 @@
+{
+  "name": "tla-cip-data-slice",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Creator data layer slice: ingestion, schema, tenant-safe Discover. Synthetic data only.",
+  "type": "module",
+  "scripts": {
+    "setup": "prisma db push --skip-generate && prisma generate",
+    "ingest": "tsx src/cli/ingest.ts",
+    "seed": "tsx src/cli/seed.ts",
+    "serve": "tsx src/server.ts",
+    "retention": "tsx src/cli/retention.ts",
+    "delete-creator": "tsx src/cli/delete-creator.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@prisma/client": "6.16.2"
+  },
+  "devDependencies": {
+    "@types/node": "22.10.2",
+    "prisma": "6.16.2",
+    "tsx": "4.19.2",
+    "typescript": "5.6.3",
+    "vitest": "2.1.8"
+  }
+}

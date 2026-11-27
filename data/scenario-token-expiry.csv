@@ -1,0 +1,6 @@
+handle,market,topics
+token_test_one_synth,ZA,food
+token_test_two_synth,ZA,food
+expired_token_trigger_synth,ZA,food
+token_test_three_synth,ZA,food
+token_test_four_synth,ZA,food

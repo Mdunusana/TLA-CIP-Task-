@@ -1,0 +1,41 @@
+handle,market,topics
+# Invented handles only. Every handle ends in _synth so none is mistaken for a real account.
+@mzansi_kitchen_synth,ZA,food;lifestyle
+joburg_runs_synth,ZA,fitness
+capetown_coast_synth,ZA,travel
+durban_curry_diaries_synth,ZA,food
+soweto_style_synth,ZA,fashion
+pretoria_pixels_synth,ZA,tech
+karoo_roadtrip_synth,ZA,travel
+braai_masters_synth,ZA,food
+amapiano_moves_synth,ZA,music;dance
+nofollowers_hidden_count_synth,ZA,beauty
+flaky_umhlanga_glow_synth,ZA,beauty
+notfound_ghost_account_synth,ZA,food
+personal_family_pics_synth,ZA,lifestyle
+gqeberha_surf_synth,ZA,sport;travel
+bloem_bakes_synth,ZA,food
+stellies_wine_notes_synth,ZA,lifestyle
+nairobi_eats_synth,KE,food
+mombasa_tides_synth,KE,travel
+kisumu_beats_synth,KE,music
+nakuru_runners_synth,KE,fitness
+westlands_fits_synth,KE,fashion
+eldoret_track_synth,KE,sport;fitness
+lamu_dhow_life_synth,KE,travel
+kenyan_tech_bytes_synth,KE,tech
+nyama_choma_club_synth,KE,food
+notfound_deleted_handle_synth,KE,music
+personal_holiday_snaps_synth,KE,travel
+matatu_art_synth,KE,art
+maasai_mara_lens_synth,KE,travel;photography
+gengetone_daily_synth,KE,music
+# --- rows below are invalid and must be rejected without any API call ---
+https://instagram.com/not_a_handle_synth,ZA,food
+bad..double.dot_synth,KE,food
+this_handle_is_far_too_long_to_be_valid_synth,ZA,food
+valid_handle_bad_market_synth,NG,food
+,ZA,food
+missing_market_synth,,food
+joburg_runs_synth,ZA,fitness
+bad_topic_synth,KE,Food & Drink!
