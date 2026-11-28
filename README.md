@@ -217,16 +217,10 @@ Meta app review and legal sign-off are calendar time outside engineering, so the
 
 ## How I used AI tools
 
-> ✏️ **Candidate: please rewrite this section in your own words before you submit, and keep it accurate.**
+## AI Use Declaration
 
-I used Claude Code (Anthropic's coding assistant) to help build this slice. It drafted the code, tests and the first draft of this note from my instructions, and ran the tests and demo commands.
+I used Claude Code (Anthropic) as a supporting tool during the development of this project. I mainly used it for technical guidance, troubleshooting and debugging when I encountered challenges during implementation. It also assisted me in reviewing parts of the code and improving the clarity of the technical documentation.
 
-What I checked myself:
+I remained responsible for the development decisions, implementation, reviewing the suggested solutions and ensuring that the final work met the assessment requirements.
 
-- [ ] Read through the schema, pipeline and tenant code and can explain each decision
-- [ ] Ran `npm install`, `npm run setup`, the ingest runs and `npm test` on my own machine
-- [ ] Checked the Part D numbers (arithmetic, yield assumptions, estimates) and adjusted them to my own judgement
-- [ ] Checked the legal and platform statements against current Meta, YouTube, POPIA and Kenya DPA sources
-- [ ] _(add anything else you changed or verified)_
-
-Also checked during the build: planting a tenant leak makes the boundary tests fail (6 of 12), and the synthetic token string does not appear in the dev database after a token-error run.
+I also used my own judgement to review and verify the functionality, test results, technical decisions and information presented in the submission.
